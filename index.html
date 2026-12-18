@@ -1,9 +1,10 @@
 <!doctype html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>平行線と面積・等積変形</title><link rel="stylesheet" href="style.css"></head>
 <body><header><div class="brand"><svg viewBox="0 0 40 40" width="40"><path d="M6 33 17 6 34 33Z" fill="none" stroke="white" stroke-width="2.5"/><path d="M6 33 31 10 34 33Z" fill="#5de4cc" opacity=".8"/></svg><div><small>中２数学　／　図形実験室</small><h1></h1></div></div>
-<nav><button id="free">自由操作</button><button id="quest">チャレンジ</button></nav></header>
+<div class="hright"><nav><button id="free" title="正解も記録もありません。点を動かして、変わるもの・変わらないものを見つけよう">自由操作</button><button id="quest" title="お題のとおりに図を動かし、理由を選んで確かめよう">チャレンジ</button></nav><button id="help" class="help" title="このアプリの進め方を見る" aria-label="使い方">？<span class="htext"> 使い方</span></button></div></header>
 <main><section><div class="bar"><b id="topic"></b><button id="reset">↺ 初期位置に戻す</button></div>
+<div id="rule" class="rule"></div>
 <svg id="board" tabindex="0" viewBox="0 0 600 420" aria-label="図形。輪のある点をドラッグ、または矢印キーで移動"></svg>
 <div id="guide"></div><div id="tools"></div></section>
-<aside><label for="topicList">テーマを選ぶ</label><select id="topicList"></select><div id="panel"></div><p id="message" role="status"></p><button id="hint">ヒントを見る</button></aside></main>
+<aside><label for="topicList">テーマを選ぶ</label><select id="topicList"></select><div id="panel"></div><p id="message" role="status"></p></aside></main>
 <footer><a href="legal.html">このアプリについて</a><span id="save"></span><button id="clear">達成記録を消す</button></footer>
 <script src="modal-dialog.js"></script><script src="geometry.js"></script><script src="app.js"></script></body></html>
