@@ -70,11 +70,11 @@ const game=(()=>{
  function rule(){
  if(task===2)return 'A・B・C は動かない。作図が終わると、D は「D を通り AC に[[平行]]な直線 ℓ」の上を動かせる。';
  if(task===1)return '辺 AB は動かない。ℓ は P₀ を通り、AB に[[平行]]な直線。「平行線上に固定」の間、P は AB に平行な点線の上を左右に動く（外すと上下にも動く）。';
- return '辺 AB は動かない。点 P は、AB に[[平行]]な直線 ℓ の上を動く（「平行線上に固定」を外すと上下にも動く）。';
+ return '辺 AB は動かない。点 P は、AB に[[平行]]な直線 ℓ の上を動く（固定を外すと上下にも動く）。';
  }
  function steps(){
  if(task===2){
- const list=[['「線を引く」で A と C を選び、[[対角線]] AC を引く',!!tools.ac],['「平行線」で、基準の線 AC と、通る点 D を選ぶ（ℓ ができる）',!!tools.parallel],['「BC を[[延長]]」を押す',!!tools.extend],['「交点」で、直線BC と ℓ を選ぶ（E ができる）',!!tools.meet],['D を ℓ にそって E まで動かす',p[0]===e[0]]];
+ const list=[['「線を引く」で A と C を選び、[[対角線]] AC を引く',!!tools.ac],['「平行線」で AC と D を選ぶ（ℓ ができる）',!!tools.parallel],['「BC を[[延長]]」を押す',!!tools.extend],['「交点」で 直線BC と ℓ を選ぶ（E ができる）',!!tools.meet],['D を ℓ にそって E まで動かす',p[0]===e[0]]];
  if(challenge)list.push(['理由を選んで「確かめる」を押す',solved]);
  return list;
  }

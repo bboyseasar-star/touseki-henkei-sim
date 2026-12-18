@@ -81,11 +81,21 @@ function refresh(){
  $('rule').innerHTML='<b class="tag">この図の約束</b><span>'+mark(game.rule(),seen)+'</span>';
  let html='<h2>'+mark(challenge?q.ask:q.freeTitle,seen)+'</h2>'+stepsHTML(game.steps(),seen)+'<div class="live">'+mark(game.live(),seen)+'</div>';
  if(challenge)html+='<p class="reason-label">'+mark(q.reasonLabel||game.reasonLabel||'理由を１つ選ぼう',seen)+'</p>'+q.reasons.map((r,i)=>'<button class="reason" data-answer="'+i+'" aria-pressed="'+(reason===i)+'">'+r+'</button>').join('');
- html+='<div class="actions">'+(challenge?button('check','確かめる'):'')+button('hint','ヒントを見る')+'</div>';
- if(challenge&&solved)html+=task<game.tasks.length-1?'<div class="next">'+button('next','次のテーマへ →')+'</div>':'<p class="next-note">おつかれさま！ほかのテーマもためしてみよう。</p>';
+ const cleared=challenge&&solved;
+ html+='<div class="actions'+(cleared?' cleared':'')+'">'+(cleared?'<b class="cleared-word">達成！</b>'+(task<game.tasks.length-1?button('next','次のテーマへ →'):'<span class="next-note">おつかれさま！ほかのテーマもためしてみよう。</span>'):'')+(challenge?button('check','確かめる'):'')+button('hint','ヒントを見る')+'</div>';
  $('panel').innerHTML=html;$('panel').className=challenge?'challenge':'';
  });
+ fit();
 }
+// チャレンジで、理由３つと「確かめる」「ヒント」が右枠を送らずに見えるよう、文字と余白を段階的に詰める
+const FIT=['fit1','fit2','fit3','fit4','fit5'];
+function fit(){
+ const a=document.querySelector('aside'),m=$('message');
+ a.classList.remove(...FIT);if(!challenge)return;
+ const over=()=>a.scrollHeight-(m.textContent?m.offsetHeight+10:0)>a.clientHeight+1;
+ for(const c of FIT){if(!over())break;a.classList.add(c)}
+}
+window.addEventListener('resize',fit);
 function invalidate(){
  solved=false;reason=-1;feedback();document.querySelectorAll('.reason').forEach(b=>b.setAttribute('aria-pressed','false'));
 }
@@ -100,7 +110,18 @@ function show(){
  try{document.querySelector('aside').scrollTop=0}catch{}
 }
 function reset(){drag=null;hints=0;hintText='';game.init();show()}
-function showIntro(){return AppModal.alert(INTRO,{title:'このアプリの進め方',okLabel:'はじめる'})}
+const INTRO_HEADS=['① 右の「テーマを選ぶ」で、','② まず「自由操作」。','③ わかってきたら「チャレンジ」。','④ こまったら「ヒントを見る」。','⑤「↺ 初期位置に戻す」で'];
+function showIntro(){
+ const shown=AppModal.alert(INTRO,{title:'このアプリの進め方',okLabel:'はじめる'});
+ try{
+ const box=document.querySelector('.app-modal-message'),lines=INTRO.split('\n');
+ if(box&&box.textContent===INTRO&&lines.length===INTRO_HEADS.length&&lines.every((l,i)=>l.startsWith(INTRO_HEADS[i]))){
+ box.textContent='';
+ lines.forEach((l,i)=>{const item=document.createElement('span'),head=document.createElement('b');item.className='intro-item';head.textContent=INTRO_HEADS[i];item.append(head,l.slice(INTRO_HEADS[i].length));box.append(item)});
+ }
+ }catch{}
+ return shown;
+}
 $('help').onclick=showIntro;
 $('free').onclick=()=>{if(challenge){challenge=false;reset()}};
 $('quest').onclick=()=>{if(!challenge){challenge=true;reset()}};
@@ -129,7 +150,7 @@ function action(e){
  if(reason<0)return feedback('まず理由を１つ選ぼう。',true);
  if(problem)return feedback(problem,true);
  if(reason!==q.correct)return feedback('図はOK。選んだ理由は、今の図で本当に言えるかな？ 図の「'+q.look+'」を見て選び直そう。',true);
- solved=true;done[task]=true;status(true);refresh();feedback('達成！ '+q.explain);
+ solved=true;done[task]=true;status(true);refresh();feedback(q.explain);
 }
 $('panel').onclick=$('tools').onclick=action;
 function move(x,y){
