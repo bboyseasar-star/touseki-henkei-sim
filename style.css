@@ -56,3 +56,20 @@ footer a{color:#005f55;font-weight:600}footer button{border:none;background:none
  #condition{font-size:13px}
  .lines{flex-wrap:nowrap;overflow:auto}.lines button{white-space:nowrap}
 }
+.goals{border-left:4px solid var(--teal,#06796f);padding:7px 10px;background:#edf8f6;line-height:1.7;font-weight:600;font-size:15px}
+#board .refLabel{stroke:none}
+#board .reference{cursor:pointer}
+#guide.drawing{color:#153b50;background:#edf8f6;font-weight:600;line-height:1.65}
+#guide b{display:inline-block;min-width:1.65em;margin:0 2px;border:1px solid #08776d;border-radius:6px;background:#08776d;color:white}
+#guide b.nextRef{background:#fff2d8;color:#913c09;border-color:#ad5019}
+#guide b.nextRef~b{background:white;color:#596874;border-color:#b0c3ca}
+@media(max-width:815px){.goals,#observe p{font-size:13px}.goals{padding:4px 7px}#guide.drawing{font-size:12px}}
+
+@media(max-width:815px){
+ #observe:not(:empty),#actions,.lines{margin-top:5px}
+ #condition,#observe p{margin:4px 0}
+ .goals{line-height:1.5}
+ aside label{position:absolute;clip-path:inset(50%)}
+ #topicList{margin-top:0}
+ .measure{scroll-margin-bottom:68px}
+}
