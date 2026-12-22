@@ -1,175 +1,246 @@
 'use strict';
-const $=id=>document.getElementById(id), board=$('board'), teal='#007f78', navy='#173b59', coral='#cc5629';
-const poly=(pts,c=teal,ghost=false)=>'<polygon points="'+pts.join(' ')+'" stroke="'+c+'" fill="'+c+'" fill-opacity="'+(ghost?0:.14)+'" stroke-width="3" '+(ghost?'stroke-dasharray="8 6"':'')+'/>';
-const line=(a,b,c=navy,dash=false)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+c+'" stroke-width="2.5" '+(dash?'stroke-dasharray="7 6"':'')+'/>';
-function dot([x,y],name,move=false,dx=0,dy=-19){
- return '<g transform="translate('+x+' '+y+')">'+(move?'<circle r="17" fill="white" stroke="'+coral+'" stroke-width="3"/><circle r="9" fill="'+coral+'"/><circle r="26" fill="transparent" data-drag="1"/>':'<circle r="5" fill="'+navy+'"/>')+'<text x="'+dx+'" y="'+dy+'" text-anchor="middle">'+name+'</text></g>';
-}
-const button=(id,label,on,title)=>'<button id="'+id+'" '+(on===undefined?'':'aria-pressed="'+on+'" ')+(title?'title="'+title+'"':'')+'>'+label+'</button>';
-const cross=([x,y],[a,b])=>x*b-y*a, sub=(p,q)=>[p[0]-q[0],p[1]-q[1]], norm=([x,y])=>x*x+y*y;
-// 図の記号（平行の矢印・等しい長さの印・直角の印・名前）
-const r1=v=>Math.round(v*10)/10;
-const unit=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[dx/l,dy/l]};
-const along=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-const pathOf=(pts,c,w=2.5)=>'<path d="M'+pts.map(([x,y])=>r1(x)+' '+r1(y)).join('L')+'" stroke="'+c+'" fill="none" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
-function arrowMark(a,b,t=.5,c=navy){
- const [ux,uy]=unit(a,b),[mx,my]=along(a,b,t),nx=-uy,ny=ux,s=9,w=7;
- return pathOf([[mx-s*ux+w*nx,my-s*uy+w*ny],[mx,my],[mx-s*ux-w*nx,my-s*uy-w*ny]],c,3);
-}
-function tickMark(a,b,t=.5,c=navy){
- const [ux,uy]=unit(a,b),[mx,my]=along(a,b,t),nx=-uy*9,ny=ux*9;
- return [-3,3].map(k=>pathOf([[mx+k*ux+nx,my+k*uy+ny],[mx+k*ux-nx,my+k*uy-ny]],c,2.5)).join('');
-}
-function rightMark(o,p,q,c=navy,s=15){
- const u=unit(o,p),v=unit(o,q);
- return pathOf([[o[0]+s*u[0],o[1]+s*u[1]],[o[0]+s*u[0]+s*v[0],o[1]+s*u[1]+s*v[1]],[o[0]+s*v[0],o[1]+s*v[1]]],c,2);
-}
-const nameAt=([x,y],s,cls='')=>'<text x="'+r1(x)+'" y="'+r1(y)+'" text-anchor="middle" class="'+cls+'">'+s+'</text>';
-// 用語の説明（ⓘ）
-const TERMS={
- '底辺':['底辺・高さ','底辺は、面積を計算するときに下に置く辺。\n高さは、頂点から底辺をふくむ直線までの、いちばん短い長さ（垂直に測る）。'],
- '垂線':['垂線・垂線の足','垂線は、点から直線に垂直に下ろした線。\n垂線の足は、垂線が直線とぶつかる点。'],
- '延長':['延長','辺を、まっすぐ先までのばした線。'],
- '平行':['平行（∥）','どこまでのばしても交わらない２本の直線。\n２本の間のはばは、どこでも同じ。'],
- '等積':['等積','面積が等しいこと（形はちがってよい）。'],
- '合同':['合同','ぴったり重なること（裏返して重なるのもふくむ）。'],
- '仮定':['仮定・結論','「○○ならば△△」の、○○が仮定、△△が結論。'],
- '反例':['反例','仮定は成り立つのに、結論が成り立たない例。\n１つ見つかれば「いつでも成り立つ」とは言えない。'],
- '対角線':['対角線','となり合わない頂点どうしを結んだ線分。'],
- '四角形':['長方形・ひし形・平行四辺形','長方形は、４つの角がすべて直角な四角形。\nひし形は、４つの辺がすべて等しい四角形。\n平行四辺形は、２組の向かい合う辺がそれぞれ平行な四角形。']
-};
-const TERM_RE=/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
-const plain=s=>String(s).replace(TERM_RE,(m,k,l)=>l||k);
-function mark(s,seen){
- return String(s).replace(TERM_RE,(m,k,l)=>{
- const text=l||k;
- if(!TERMS[k]||seen.has(k))return text;
- seen.add(k);
- return text+'<button type="button" class="term" data-term="'+k+'" aria-label="「'+TERMS[k][0]+'」の説明">ⓘ</button>';
- });
-}
-const INTRO='① 右の「テーマを選ぶ」で、やってみたいテーマを選ぶ。\n② まず「自由操作」。オレンジの輪がついた点を指でずらしてみよう（点を選んで矢印キーでも動く）。何が変わって、何が変わらないかを見つけよう。自由操作には正解も記録もありません。\n③ わかってきたら「チャレンジ」。お題のとおりに図を動かし、理由を１つ選んで「確かめる」。図と理由の両方が合えば達成。何回やり直してもOK。\n④ こまったら「ヒントを見る」。押すたびに少しずつくわしくなります。\n⑤「↺ 初期位置に戻す」で図が最初にもどります（達成の記録は消えません）。';
-const CIRCLED='①②③④⑤⑥⑦⑧';
-let task=0, challenge=false, reason=-1, solved=false, drag=null, done=[], offline=false, hints=0, hintText='';
-try{let data=JSON.parse(localStorage.getItem(game.key));if(Array.isArray(data))done=game.tasks.map((_,i)=>data[i]===true)}catch{offline=true}
-function status(write=false){
- if(write)try{localStorage.setItem(game.key,JSON.stringify(done))}catch{offline=true}
- $('save').textContent='達成　'+done.filter(Boolean).length+' / '+game.tasks.length+(offline?'　この画面を閉じると記録は残りません':'　この端末に保存');
- $('topicList').innerHTML=game.tasks.map((t,i)=>'<option value="'+i+'">'+(done[i]?'✓ ':'')+(i+1)+'　'+t.name+'</option>').join('');
+const $=id=>document.getElementById(id),board=$('board'), key='touseki-henkei-sim:v1';
+const letters='ABCD',teal='#06796f',navy='#364f72',red='#b74c1b',gold='#bb7612';
+const btn=(id,t,pressed)=>`<button id="${id}" ${pressed===undefined?'':`aria-pressed="${pressed}"`}>${t}</button>`;
+const line=(a,b,color=navy,dash='')=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}" stroke-width="2" stroke-dasharray="${dash}"/>`;
+const text=([x,y],t,c=navy,size=20)=>`<text x="${x}" y="${y}" fill="${c}" font-size="${size}" text-anchor="middle">${t}</text>`;
+const circle=([x,y],r,fill,c=fill)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${c}" stroke-width="2"/>`;
+const poly=(pts,c,ghost=false)=>`<polygon points="${pts.join(' ')}" stroke="${c}" stroke-width="${ghost?2.5:3}" stroke-linejoin="round" fill="${c}" fill-opacity="${ghost?0:.12}" stroke-dasharray="${ghost?'7 6':''}"/>`;
+const name=i=>letters[(i+4)%4];
+let task=0,challenge=false,done=[],offline=false,s,undo=[],drag=null,stage='',reason=-1,hit=false,hints=0,paths=[],mode='',picks=[],predict=null;
+try{const old=JSON.parse(localStorage.getItem(key));if(Array.isArray(old))done=questions.map((_,i)=>old[i]===true)}catch{offline=true}
+function status(write){
+ if(write)try{localStorage.setItem(key,JSON.stringify(done))}catch{offline=true}
+ $('save').textContent=`達成 ${done.filter(Boolean).length} / 3　${offline?'閉じると記録は残りません':'この端末に保存'}`;
+ $('topicList').innerHTML=questions.map((q,i)=>`<option value="${i}">${done[i]?'✓ ':''}${i+1}　${q.name}</option>`).join('');
  $('topicList').value=task;
 }
-function feedback(msg='',error=false){
- hintText='';$('message').textContent=plain(msg);$('message').className=error?'no':'';
- if(msg)try{$('message').scrollIntoView({block:'nearest'})}catch{}
+function start(){
+ s={i:task===2?3:2,p:task===2?quad[3]:task?[340,100]:base[2],lines:[],marks:[],measure:false,lock:false};
+ undo=[];drag=null;mode='';picks=[];predict=null;hints=0;
+ $('hints').textContent='';clearResult();status(false);
+ $('free').setAttribute('aria-pressed',!challenge);$('quest').setAttribute('aria-pressed',challenge);
+ $('question').textContent=questions[task][challenge?'ask':'free'];
+ $('condition').textContent=task===2?'破線の四角形と、今の図を比べよう。':'底辺 AB は固定。P は AB より上で自由に動きます。';
+ $('actions').innerHTML=btn('test',task===1?'この位置を調べる':'図を確かめる')+btn('hint','ヒント');
+ $('hints').hidden=true;
+ render();document.querySelector('aside').scrollTop=0;
 }
-// 描き直してもキーボードの位置（フォーカス）を保つ
-function keepFocus(fn){
- const a=document.activeElement;
- const sel=a&&a!==document.body&&a!==board&&(a.id?'#'+CSS.escape(a.id):a.dataset&&a.dataset.answer!==undefined?'[data-answer="'+a.dataset.answer+'"]':a.dataset&&a.dataset.term?'[data-term="'+a.dataset.term+'"]':'');
- fn();
- if(sel&&!a.isConnected){const n=document.querySelector(sel);if(n)n.focus({preventScroll:true})}
+function saveStep(){undo.push(structuredClone(s));if(undo.length>80)undo.shift()}
+function clearResult(){
+ stage='';reason=-1;hit=false;document.body.classList.remove('reasoning');if($('test'))$('test').hidden=false;
+ for(const id of ['reasons','response','message'])$(id).replaceChildren();
 }
-function stepsHTML(list,seen){
- if(!list||!list.length)return '';
- return '<div class="steps"><p class="steps-title">やること</p><ol>'+list.map(([t,ok],i)=>'<li class="'+(ok?'ok':'')+'"><span class="num">'+(ok?'✓':CIRCLED[i])+'</span><span>'+mark(t,seen)+'</span></li>').join('')+'</ol></div>';
+function switchPoint(i){
+ if(i===s.i)return;
+ s.i=i;s.p=quad[i];clearResult();
 }
-function refresh(){
- keepFocus(()=>{
- const q=game.tasks[task],seen=new Set();
- board.innerHTML=game.draw();
- $('guide').textContent=game.guide();
- $('rule').innerHTML='<b class="tag">この図の約束</b><span>'+mark(game.rule(),seen)+'</span>';
- let html='<h2>'+mark(challenge?q.ask:q.freeTitle,seen)+'</h2>'+stepsHTML(game.steps(),seen)+'<div class="live">'+mark(game.live(),seen)+'</div>';
- if(challenge)html+='<p class="reason-label">'+mark(q.reasonLabel||game.reasonLabel||'理由を１つ選ぼう',seen)+'</p>'+q.reasons.map((r,i)=>'<button class="reason" data-answer="'+i+'" aria-pressed="'+(reason===i)+'">'+r+'</button>').join('');
- const cleared=challenge&&solved;
- html+='<div class="actions'+(cleared?' cleared':'')+'">'+(cleared?'<b class="cleared-word">達成！</b>'+(task<game.tasks.length-1?button('next','次のテーマへ →'):'<span class="next-note">おつかれさま！ほかのテーマもためしてみよう。</span>'):'')+(challenge?button('check','確かめる'):'')+button('hint','ヒントを見る')+'</div>';
- $('panel').innerHTML=html;$('panel').className=challenge?'challenge':'';
- });
- fit();
+function points(){return task===2?displaced(s.i,s.p):[base[0],base[1],s.p]}
+function delta(){return area2(points())-area2(task===2?quad:base)}
+function corner(i,p){
+ const [x,y]=p,active=i===s.i,movable=task===2||active;
+ const label=task===2?name(i):active?'P':name(i);
+ const offset=task!==2?(active?[0,-25]:[i?16:-16,27]):[x<300?-21:21,y<210?-17:24];
+ const xy=[bound(x+offset[0],16,584),bound(y+offset[1],22,408)];
+ return `<g ${movable?'data-point="'+i+'"':''}>`+(movable?circle(p,active?14:10,'white',red)+circle(p,active?7:4,red):circle(p,5,navy))+
+ text(xy,label,active?red:navy,22)+(movable?circle(p,Math.max(23,22/(board.getScreenCTM()?.a||1)),'transparent'):'')+'</g>';
 }
-// チャレンジで、理由３つと「確かめる」「ヒント」が右枠を送らずに見えるよう、文字と余白を段階的に詰める
-const FIT=['fit1','fit2','fit3','fit4','fit5'];
-function fit(){
- const a=document.querySelector('aside'),m=$('message');
- a.classList.remove(...FIT);if(!challenge)return;
- const over=()=>a.scrollHeight-(m.textContent?m.offsetHeight+10:0)>a.clientHeight+1;
- for(const c of FIT){if(!over())break;a.classList.add(c)}
-}
-window.addEventListener('resize',fit);
-function invalidate(){
- solved=false;reason=-1;feedback();document.querySelectorAll('.reason').forEach(b=>b.setAttribute('aria-pressed','false'));
-}
-function show(){
- const keep=hintText;invalidate();
- if(keep){$('message').textContent=keep;$('message').className='';hintText=keep}
- const q=game.tasks[task];
- $('topic').textContent=q.name;
- $('quest').setAttribute('aria-pressed',challenge);$('free').setAttribute('aria-pressed',!challenge);
- keepFocus(()=>{$('tools').innerHTML=game.tools()});
- refresh();status();
- try{document.querySelector('aside').scrollTop=0}catch{}
-}
-function reset(){drag=null;hints=0;hintText='';game.init();show()}
-const INTRO_HEADS=['① 右の「テーマを選ぶ」で、','② まず「自由操作」。','③ わかってきたら「チャレンジ」。','④ こまったら「ヒントを見る」。','⑤「↺ 初期位置に戻す」で'];
-function showIntro(){
- const shown=AppModal.alert(INTRO,{title:'このアプリの進め方',okLabel:'はじめる'});
- try{
- const box=document.querySelector('.app-modal-message'),lines=INTRO.split('\n');
- if(box&&box.textContent===INTRO&&lines.length===INTRO_HEADS.length&&lines.every((l,i)=>l.startsWith(INTRO_HEADS[i]))){
- box.textContent='';
- lines.forEach((l,i)=>{const item=document.createElement('span'),head=document.createElement('b');item.className='intro-item';head.textContent=INTRO_HEADS[i];item.append(head,l.slice(INTRO_HEADS[i].length));box.append(item)});
+function draw(){
+ const v=points(),[x,y]=s.p;let html='';
+ if(task!==2){
+  const [a,b,p0]=base;
+  html=poly(base,navy,true)+poly(v,teal);
+  if(dist(s.p,p0)>24)html+=circle(p0,5,'white',navy)+text([p0[0]-18,p0[1]-8],'P₀');
+  for(const [j,m] of s.marks.entries())html+=circle(m,6,gold)+text([m[0],m[1]+29],j+1,gold,16);
+  if(s.lock)html+=line([15,y],[585,y],navy,'6 6');
+  if(s.measure){
+   if(x<200||x>400)html+=line([x,330],x<200?a:b,navy,'5 5');
+   html+=line(s.p,[x,330],red)+`<path d="M${x} 318h${x<300?12:-12}v12" fill="none" stroke="${red}" stroke-width="2"/>`;
+   html+=text([bound(x+(x>480?-42:42),48,552),(330+y)/2],(330-y)/50+' cm',red,17)+text([300,369],'4 cm',teal);
+  }
+  if(stage==='reason'||hit)html+=line([16,180],[584,180],teal,'8 6');
+ }else{
+  const i=s.i,l=quad[(i+3)%4],r=quad[(i+1)%4],o=quad[i];
+  html=poly(quad,navy,true)+poly(v,teal);
+  if(dist(s.p,o)>24)html+=circle(o,5,'white',navy)+text([o[0]-14,o[1]-13],name(i)+'₀');
+  for(const {a,u} of s.lines)html+=line(add(a,u,-10),add(a,u,10),gold,'7 4');
+  if(stage==='reason'||hit){
+   html+=poly([l,quad[(i+2)%4],r],navy)+poly([l,r,s.p],gold)+line(l,r,navy)+line(o,s.p,gold,'6 5');
+  }
  }
- }catch{}
- return shown;
+ board.innerHTML=html+v.map((p,i)=>corner(i,p)).join('');
 }
-$('help').onclick=showIntro;
-$('free').onclick=()=>{if(challenge){challenge=false;reset()}};
-$('quest').onclick=()=>{if(!challenge){challenge=true;reset()}};
-$('topicList').onchange=e=>{task=+e.target.value;reset()};
-$('reset').onclick=reset;
-$('clear').onclick=async()=>{if(await AppModal.confirm(document.title+'の達成記録をすべて消しますか？',{title:'達成記録の消去',okLabel:'記録を消す',cancelLabel:'やめる',tone:'danger'})){done=[];status(true);reset()}};
-function showHint(){
- const q=game.tasks[task],tips=(challenge?q.tips:q.freeTips)||q.tips,i=hints%tips.length;
- hints++;feedback('ヒント '+(i+1)+'/'+tips.length+'　'+tips[i]);hintText=$('message').textContent;
-}
-document.addEventListener('click',e=>{
- const t=e.target.closest&&e.target.closest('.term');
- if(!t||!TERMS[t.dataset.term])return;
- e.stopPropagation();
- const [title,text]=TERMS[t.dataset.term];AppModal.alert(text,{title,okLabel:'とじる'});
-},true);
-function action(e){
- const b=e.target.closest('button');if(!b||drag!==null||b.classList.contains('term'))return;
- if(b.classList.contains('reason')){
- invalidate();reason=+b.dataset.answer;refresh();try{$('check').scrollIntoView({block:'nearest'})}catch{}return
+function tools(){
+ let html='';
+ if(task!==2)html=btn('measure',s.measure?'測定を閉じる':'測る',s.measure)+btn('lock',s.lock?'上下の固定を外す':'今の高さで固定',s.lock);
+ else if(mode){
+  html=letters.split('').map((c,j)=>btn('ref'+j,c,picks.includes(j))).join('')+btn('back','やめる');
+ }else{
+  html=btn('line','直線を引く')+btn('parallel','平行線を引く')+btn('erase','補助線を消す');
  }
- if(b.id==='hint')return showHint();
- if(b.id==='next'){if(task<game.tasks.length-1){task++;reset()}return}
- if(b.id!=='check'){game.act(b.id);return}
- const q=game.tasks[task],problem=game.test();
- if(reason<0)return feedback('まず理由を１つ選ぼう。',true);
- if(problem)return feedback(problem,true);
- if(reason!==q.correct)return feedback('図はOK。選んだ理由は、今の図で本当に言えるかな？ 図の「'+q.look+'」を見て選び直そう。',true);
- solved=true;done[task]=true;status(true);refresh();feedback(q.explain);
+ $('tools').innerHTML=html;
+ if($('erase'))$('erase').disabled=!s.lines.length;
+ $('guide').textContent=mode?(picks.length===2?'平行線を通す頂点を選ぼう':(mode==='line'?'元の図の２点を選ぼう':'基準の直線を元の図の２点で選ぼう')+'　'+picks.map(name).join('・')):
+ task===2?'点をドラッグ。別の点を選ぶと前の点は元に戻ります。':'点 P をドラッグ、または矢印キーで移動';
 }
-$('panel').onclick=$('tools').onclick=action;
-function move(x,y){
- if(game.move(x,y)){invalidate();refresh()}
+function observe(){
+ let html='';
+ if(task!==2){
+  if(!challenge&&task===0)html='<p>次に動かすと面積はどうなる？</p><div class="options">'+['増える','変わらない','減る'].map((t,i)=>btn('pred'+i,t,predict?.i===i)).join('')+'</div>';
+  if(s.measure)html+=`<div class="measure">底辺 AB　4 cm　／　高さ　${(330-s.p[1])/50} cm<b>今　4 × ${(330-s.p[1])/50} ÷ 2 ＝ ${(330-s.p[1])/25} cm²</b>元　4 × 3 ÷ 2 ＝ 6 cm²</div>`;
+  if(task===1)html+=`<div class="marks">見つけた位置　${s.marks.length} か所</div>`;
+ }else{
+  html='<p>動かす頂点</p><div class="options">'+letters.split('').map((c,i)=>btn('point'+i,c,s.i===i)).join('')+'</div>';
+  if(s.lines.length)html+='<div class="lines">'+s.lines.map((l,i)=>btn('remove'+i,l.title+' ×')).join('')+'</div>';
+  if(paths.length)html+='<p>見つけた変形　'+paths.length+' 通り</p>';
+ }
+ $('observe').innerHTML=html;
+}
+function render(){
+ const focused=document.activeElement.id;
+ draw();tools();observe();$('undo').disabled=!undo.length;
+ if(focused&&$(focused)&&document.activeElement===document.body)$(focused).focus({preventScroll:true});
+}
+function reasons(){
+ const i=s.i;
+ const diag=[name(i-1),name(i+1)].sort().join('');
+ if(task===2)return [
+ '残った三角形が共通で、変形した部分は底辺 '+diag+' と高さが同じだから',
+ '動かした点につながる２辺の長さがどちらも変わらないから',
+ '頂点を１つだけ動かせば、どこに置いても面積は等しいから'];
+ if(task===1)return ['３点は AB に垂直な直線上にある','３点は AB に平行な直線上にあり、高さが等しい','３点は A からの距離がすべて等しい'];
+ return ['２本の斜めの辺が元と同じ長さだから','底辺だけが同じなら、どんな高さでも面積は同じだから','底辺 AB が共通で、垂直に測った高さも同じだから'];
+}
+function result(t){$('response').textContent=t}
+function check(){
+ clearResult();
+ const diff=delta(), comparison=diff>0?'元より大きい':diff<0?'元より小さい':'元と同じ';
+ if(task===0){
+  const change=predict?area2(points())-predict.area:0;
+  const prefix=predict&&dist(s.p,predict.p)>0?(Math.sign(change)===1-predict.i?'予想どおり。':'予想と比べよう。'):'';
+  if(!challenge)return result(prefix+'面積は'+comparison+'。'+(diff?'どこが変わったのかな？':'違う形でも同じ面積にできるかな？'));
+  if(diff||s.p[0]>=200&&s.p[0]<=400)return result('面積は'+comparison+'。'+(diff?'どの長さを比べればよいかな？':'垂線の足はまだ辺 AB 上にあるよ。'));
+ }else if(task===1){
+  if(diff)return result('面積は'+comparison+'。ほかの位置も試してみよう。');
+  if(dist(s.p,base[2])<1)return result('元の頂点とは別の場所を探そう。');
+  if(!s.marks.some(p=>dist(p,s.p)<1)){
+   saveStep();s.marks.push(s.p.slice());draw();observe();$('undo').disabled=false;
+  }else if(s.marks.length<3)return result('そこは記録済み。離れた場所も探そう。');
+  if(s.marks.length<3)return result('同じ面積だね。もう１か所見つかるかな？');
+  if(!challenge)return result('点はどう並んだ？ 次の場所を測る前に予想してみよう。');
+ }else{
+  const flat=triangle(points());
+  if(flat<0||diff)return result((flat<0?'まだ四角形だね。':'三角形になったね。')+'面積は'+comparison+'。');
+  const id=s.i+'-'+flat;
+  if(!paths.includes(id))paths.push(id);
+  observe();
+  if(!challenge){hit=true;draw();return result('同じ面積の三角形ができた！ 変わらない部分はどこ？ ほかの作り方も探そう。');}
+ }
+ stage='reason';document.body.classList.add('reasoning');draw();
+ result(task===1?'３点はどう並んでいる？':'図ができたね。なぜ面積が同じなのかな？');
+ $('reasons').innerHTML=reasons().map((t,i)=>btn('why'+i,t,false)).join('')+btn('check','理由を確かめる');
+ $('test').hidden=true;
+ $('reasons').scrollIntoView({block:'nearest'});
+}
+function judge(){
+ if(stage!=='reason')return;
+ if(reason!==[2,1,0][task]){
+  $('message').textContent=reason<0?'理由を１つ選ぼう。':'図はできているよ。'+(task===2?'色分けした２つの部分を比べよう。':'高さをどこからどこまで測るか考えよう。');
+ }else{
+  hit=true;stage='solved';document.body.classList.remove('reasoning');done[task]=true;status(true);
+  const explanation=task===2?'共通の部分に、同じ底辺と高さをもつ三角形を加えたね。別の頂点ならどうなる？':task===1?'同じ側で高さが等しい点は、AB に平行な直線上に並ぶね。':'垂線の足が辺の外でも、高さが等しければ面積は同じだね。';
+  $('reasons').replaceChildren();result('達成！ '+explanation);
+  $('message').innerHTML=task===2?btn('again','別の方法で試す'):btn('next','次のテーマへ →');
+ }
+ $('message').scrollIntoView({block:'nearest'});
+}
+function toolPoint(j){
+ if(picks.includes(j)){picks=picks.filter(k=>k!==j);return render()}
+ picks.push(j);
+ if(picks.length===(mode==='line'?2:3)){
+  const [i,k,m]=picks, u=sub(quad[k],quad[i]),a=quad[m??i];
+  const title=name(i)+name(k)+(m==null?'':' に平行・'+name(m)+' を通る');
+  if(!s.lines.some(l=>cross(l.u,u)===0&&cross(sub(a,l.a),u)===0)){
+   saveStep();s.lines.push({a,u,title});
+  }else result('その直線はすでに引いてあるよ。');
+  mode='';picks=[];
+ }
+ render();
+}
+function move(x,y,keyboard=false){
+ let p;
+ if(task===2){
+  p=snap(s.i,[bound(x,30,570),bound(y,35,387)],keyboard?[]:s.lines.map(l=>[l.a,l.u]),keyboard?4:12);
+  if(!valid(displaced(s.i,p)))return;
+ }else{
+  y=bound(Math.round(y/5)*5,55,295);
+  p=[bound(Math.round(x),35,565),s.lock?s.p[1]:!keyboard&&Math.abs(y-180)<=5?180:y];
+ }
+ if(dist(p,s.p)<.001)return;
+ if(keyboard)saveStep();
+ s.p=p;clearResult();draw();if(s.measure)observe();$('undo').disabled=false;
 }
 board.onpointerdown=e=>{
- if(!e.target.hasAttribute('data-drag')||drag!==null)return;
- board.focus();drag=e.pointerId;board.setPointerCapture(drag);
+ const target=e.target.closest('[data-point]');
+ if(!target||drag||e.button!==0)return;
+ const j=+target.dataset.point;
+ if(mode)return toolPoint(j);
+ board.focus({preventScroll:true});
+ saveStep();if(task===2)switchPoint(j);
+ drag={id:e.pointerId,from:[e.clientX,e.clientY],p:s.p.slice(),changed:false};
+ board.setPointerCapture(e.pointerId);render();
 };
 board.onpointermove=e=>{
- if(drag!==e.pointerId)return;
- const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(board.getScreenCTM().inverse());
- move(Math.round(p.x),Math.round(p.y));
+ if(!drag||drag.id!==e.pointerId)return;
+ const k=board.getScreenCTM().a;
+ const dx=(e.clientX-drag.from[0])/k,dy=(e.clientY-drag.from[1])/k;
+ if(!drag.changed&&Math.hypot(dx,dy)<2)return;
+ drag.changed=true;move(drag.p[0]+dx,drag.p[1]+dy);
 };
-board.onlostpointercapture=board.onpointercancel=board.onpointerup=e=>{if(drag===e.pointerId)drag=null};
+board.onlostpointercapture=board.onpointerup=board.onpointercancel=e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ if(!drag.changed&&undo.at(-1)?.i===s.i)undo.pop();
+ drag=null;render();
+};
 board.onkeydown=e=>{
- const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
- if(!d)return;e.preventDefault();const p=game.point(),step=e.shiftKey?1:10;move(p[0]+step*d[0],p[1]+step*d[1]);
+ const v={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(!v||drag||mode)return;
+ e.preventDefault();move(...add(s.p,v,e.shiftKey?5:10),true);
 };
-document.querySelector('h1').textContent=document.title;reset();
-(()=>{let seen=null;try{seen=localStorage.getItem(game.key+':intro')}catch{}
- if(!seen)showIntro().then(()=>{try{localStorage.setItem(game.key+':intro','1')}catch{}})})();
+$('topicList').onchange=e=>{task=+e.target.value;start()};
+document.addEventListener('click',async e=>{
+ const id=e.target.closest('button')?.id;
+ if(!id||drag||AppModal.isOpen())return;
+ if(id==='help')return AppModal.alert('オレンジの点をドラッグします。点を選んで矢印キーでも動かせます。\n\n自由操作では好きなだけ試せます。チャレンジでは図を確かめた後に理由を選びます。\n\n四角形の補助線は元の頂点を基準に引きます。直線は２点、平行線は基準の２点と通る点を選びます。交点の近くでは点が吸い付きます。',{title:'使い方'});
+ if(id==='clear'){
+  if(await AppModal.confirm('この端末の３テーマの達成記録を消しますか？',{title:'達成記録を消す',cancelLabel:'やめる',okLabel:'消す'})){done=[];paths=[];status(true);start()}return;
+ }
+ if(id==='quest'||id==='free'){if(challenge!==(id==='quest')){challenge=id==='quest';start()}return}
+ if(id==='next'){task++;return start()}
+ if(id==='reset'||id==='again'){return start()}
+ if(id==='hint'){
+  $('hints').hidden=false;$('hints').textContent=questions[task].tips[hints++];
+  $('hint').textContent=hints===3?'最初のヒント':'次のヒント';hints%=3;
+  $('hints').scrollIntoView({block:'nearest'});return;
+ }
+ if(id==='test')return check();
+ if(id==='check')return judge();
+ if(id.startsWith('why')){
+  reason=+id.slice(-1);$('message').textContent='';
+  document.querySelectorAll('#reasons [aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.id===id));return;
+ }
+ if(id.startsWith('pred')){predict={i:+id.slice(-1),p:s.p.slice(),area:area2(points())};result('予想を選んだね。点を動かしたら図を確かめよう。');return render()}
+ if(id.startsWith('ref'))return toolPoint(+id.slice(-1));
+ if(['line','parallel','back'].includes(id)){mode=id==='back'?'':id;picks=[];return render()}
+ if(id==='measure'){s.measure=!s.measure;return render()}
+ if(id==='undo'){if(!undo.length)return;s=undo.pop();picks=[];mode='';clearResult()}
+ else if(id==='lock'){saveStep();s.lock=!s.lock}
+ else if(id==='erase'){saveStep();s.lines=[]}
+ else if(id.startsWith('remove')){saveStep();s.lines.splice(+id.slice(6),1)}
+ else if(id.startsWith('point')){if(+id.slice(-1)===s.i)return;saveStep();switchPoint(+id.slice(-1));mode='';picks=[]}
+ render();
+});
+start();
+
+
+window.addEventListener('resize',draw);
