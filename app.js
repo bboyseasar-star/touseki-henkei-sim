@@ -8,6 +8,7 @@ const circle=([x,y],r,fill,c=fill)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="
 const poly=(pts,c,ghost=false)=>`<polygon points="${pts.join(' ')}" stroke="${c}" stroke-width="${ghost?2.5:3}" stroke-linejoin="round" fill="${c}" fill-opacity="${ghost?0:.12}" stroke-dasharray="${ghost?'7 6':''}"/>`;
 const name=i=>letters[(i+4)%4];
 let notice='';
+const NEAR=15; // これより近い点は、画面で重なって見えるので同じ場所とみなす
 let task=0,challenge=false,done=[],offline=false,s,undo=[],drag=null,stage='',reason=-1,hit=false,hints=0,paths=[],mode='',picks=[],predict=null;
 try{const old=JSON.parse(localStorage.getItem(key));if(Array.isArray(old))done=questions.map((_,i)=>old[i]===true)}catch{offline=true}
 function status(write){
@@ -17,17 +18,17 @@ function status(write){
  $('topicList').value=task;
 }
 function start(){
- s={i:task===2?3:2,p:task===2?quad[3]:[340,100],lines:[],marks:[],measure:false,serial:1};
+ s={i:task===2?3:2,p:task===2?quad[3]:[340,100],lines:[],marks:[],measure:false};
  notice='';undo=[];drag=null;mode='';picks=[];predict=null;hints=0;
  $('hints').textContent='';clearResult();status(false);
  $('free').setAttribute('aria-pressed',!challenge);$('quest').setAttribute('aria-pressed',challenge);
  $('question').textContent=questions[task][challenge?'ask':'free'];
  $('condition').textContent=[
-  '同じ矢印の印は平行のしるし。P₀ は元の頂点です。P を動かして「図を確かめる」を押そう。',
-  '「平行線を引く」で辺 AB と点 P₀ を選ぼう。P を動かし「この位置を調べる」で P₀ 以外の３か所を記録しよう。',
-  '動かすのは A〜D のうち１点だけ。'
+  '点線が元の三角形、色つきが今の三角形です。同じ矢印の印は平行のしるし。P を動かして「面積を確かめる」を押そう。',
+  '点線が元の三角形、色つきが今の三角形です。「平行線を引く」で辺 AB と点 P₀ を選ぼう。P を動かして「この位置を調べる」を押すと、面積が元と同じ場所だけが記録されます（P₀ は数えません）。'+(challenge?'３か所そろったら、最後に理由を選びます。':''),
+  '下の①と②の両方に合う図ができたと思ったら「図を確かめる」を押そう。'+(challenge?'合っていたら、最後に理由を選びます。':'')
  ][task];
- $('actions').innerHTML=btn('test',task===1?'この位置を調べる':'図を確かめる')+btn('hint','ヒント');
+ $('actions').innerHTML=btn('test',['面積を確かめる','この位置を調べる','図を確かめる'][task])+btn('hint','ヒント');
  $('hints').hidden=true;
  render();document.querySelector('aside').scrollTop=0;
 }
@@ -41,7 +42,10 @@ function switchPoint(i){
  s.i=i;s.p=quad[i];clearResult();
 }
 function points(){return task===2?displaced(s.i,s.p):[base[0],base[1],s.p]}
-function delta(){return area2(points())-area2(task===2?quad:base)}
+function delta(){
+ const d=area2(points())-area2(task===2?quad:base);
+ return sign(d)&&d;
+}
 function corner(i,p){
  const [x,y]=p,active=i===s.i,movable=task===2||active;
  const label=task===2?name(i):active?'P':name(i);
@@ -58,9 +62,25 @@ function references(){
   const k=(j+1)%v.length;
   return {a,u:sub(v[k],a),title:labelOf(Math.min(j,k))+labelOf(Math.max(j,k)),edge:true};
  });
- return task===2?edges.concat(s.lines):edges;
+ return task===2?edges.concat(s.lines.map(l=>({...l,title:lineName(l)}))):edges;
 }
 const constructed=()=>s.lines.some(l=>l.u[1]===0&&l.a[1]===base[2][1]);
+const lineName=l=>'線'+l.n;
+const lineLabels=()=>task!==2?'':s.lines.map(({a,u,n})=>{
+ // 画面の内側で直線の端を求め、番号を添える
+ const ts=[0,1].flatMap(k=>u[k]?[[[26,574],[26,396]][k][0],[[26,574],[26,396]][k][1]].map(e=>(e-a[k])/u[k]):[]);
+ const len=Math.hypot(...u),at=t=>add(add(a,u,t),[u[1]/len,-u[0]/len],14);
+ let p=at(Math.min(...ts.filter(t=>t>0)));
+ if(dist(p,s.p)<55)p=at(Math.max(...ts.filter(t=>t<0))); // 動かす点と重なるときは反対の端へ
+ return `<text x="${bound(p[0],22,578)}" y="${bound(p[1]+6,20,408)}" fill="${gold}" stroke="white" stroke-width="4" paint-order="stroke" font-size="16" text-anchor="middle">${lineName({n})}</text>`;
+}).join('');
+function addLine(l){
+ s.lines.push({...l,n:Math.max(0,...s.lines.map(h=>h.n))+1});
+ if(task!==2||dist(s.p,quad[s.i])<.001)return;
+ // 先に置いた点が新しい線とほぼ重なるときは、線の上に乗せる
+ const p=snap(s.i,s.p,s.lines.map(h=>[h.a,h.u]),4);
+ if(valid(displaced(s.i,p))&&dist(p,s.p)>0){s.p=p;clearResult()}
+}
 const extended=l=>[add(l.a,l.u,-12),add(l.a,l.u,12)];
 function parallelMarks(){
  const x=[360,310,230].find(t=>Math.abs(t-s.p[0])>24&&s.marks.every(p=>Math.abs(t-p[0])>18))||360;
@@ -75,7 +95,7 @@ function parallelBoard(){
   html+='<g data-ref="'+i+'" class="reference">'+line(a,b,active?teal:navy).replace('width="2"','width="'+(active?6:3)+'"')+
     line(a,b,'transparent').replace('width="2"','width="'+Math.max(24,28/board.getScreenCTM().a)+'"')+'</g>';
  });
- board.innerHTML=html+v.map((p,j)=>{
+ board.innerHTML=html+lineLabels()+v.map((p,j)=>{
   const on=sel.pt===j;
   return '<g class="reference" data-point="'+j+'">'+circle(p,16,on?teal:'white',on?teal:red)+
    text([p[0],p[1]+6],labelOf(j),on?'white':red,18).replace('<text ','<text class="refLabel" ')+
@@ -89,15 +109,15 @@ function selectParallel(next){
  if(ref==null||pt==null){picks=[next];return render()}
  const l=references()[ref],a=original()[pt],u=l.u;
  if(cross(sub(a,l.a),u)===0){
-  notice='その点は基準の線上にあります。選び直そう。';
+  notice='その点は、選んだ線の上にあるよ。別の点か線を選ぼう。';
  }else if(task===2&&s.lines.some(h=>cross(h.u,u)===0&&cross(sub(a,h.a),u)===0)){
   notice='その直線はすでにあります。';
  }else{
   saveStep();clearResult();
   const title=labelOf(pt)+' を通り '+l.title+' に平行';
   if(task===1)s.lines=[];
-  s.lines.push({a,u,title:task===2?'補助線'+(s.serial++)+'（'+labelOf(pt)+'）':title});
-  notice=title+'な線を引きました。点を動かせます。';
+  addLine({a,u,title:labelOf(pt)+' を通る平行線'});
+  notice=title+'な線を引きました。'+(task===1&&!constructed()?'P₀ を通り AB に平行な線に引き直そう。':task===1&&s.marks.length>2?'「この位置を調べる」を押そう。':'点を動かせます。');
   mode='';picks=[];
  }
  render();
@@ -108,7 +128,7 @@ function draw(){
  if(task!==2){
   const [a,b,p0]=base;
   html=poly(base,navy,true)+poly(v,teal);
-  if(dist(s.p,p0)>24)html+=circle(p0,5,'white',navy)+text([p0[0]-18,p0[1]-8],'P₀');
+  if(dist(s.p,p0)>=NEAR)html+=circle(p0,5,'white',navy)+text([p0[0]-18,p0[1]-8],'P₀');
   for(const [j,m] of s.marks.entries())html+=circle(m,6,gold)+text([m[0],m[1]+29],j+1,gold,16);
   if(!task||constructed())html+=line([15,180],[585,180],teal,'7 5')+parallelMarks();
   else if(s.lines.length&&!mode)html+=line(...extended(s.lines[0]),gold,'7 5');
@@ -128,7 +148,7 @@ function draw(){
     const [a,b]=picks.map(j=>quad[j]),u=sub(b,a);
     html+=line(add(a,u,-9),add(a,u,9),teal)+line(a,b,teal);
    }
-   board.innerHTML=html+quad.map((p,j)=>{
+   board.innerHTML=html+lineLabels()+quad.map((p,j)=>{
     const on=picks.includes(j),c=on?teal:red;
     return '<g class="reference" data-point="'+j+'">'+circle(p,14,on?teal:'white',c)+
       text([p[0],p[1]+6],name(j),on?'white':red,18).replace('<text ','<text class="refLabel" ')+
@@ -142,7 +162,7 @@ function draw(){
    html+=poly([l,quad[(i+2)%4],r],navy)+poly([l,r,s.p],gold)+line(l,r,navy)+line(o,s.p,gold,'6 5');
   }
  }
- board.innerHTML=html+v.map((p,i)=>corner(i,p)).join('');
+ board.innerHTML=html+lineLabels()+v.map((p,i)=>corner(i,p)).join('');
 }
 function tools(){
  let html='';
@@ -163,7 +183,7 @@ function tools(){
   else html=btn('line','直線・辺の延長');
   if(task)html+=btn('parallel',task===1&&s.lines.length?'平行線を引き直す':'平行線を引く');
   if(task===2)html+=btn('erase','線を全消去');
-  guide.textContent=notice||(task===2?'点をドラッグ。対角線は「直線・辺の延長」で引けます。':'P は AB より上で、上下左右に動かせます。ドラッグまたは矢印キーで移動。');
+  guide.textContent=notice||(task===2?'点をドラッグしよう。直線や平行線を引くと、動かす場所の目安になります。':'P は AB より上で、上下左右に動かせます。ドラッグまたは矢印キーで移動。');
  }
  $('tools').innerHTML=html;
  if($('erase'))$('erase').disabled=!s.lines.length;
@@ -174,15 +194,15 @@ function tools(){
 function observe(){
  let html='';
  if(task!==2){
-  if(!challenge&&task===0)html='<p>次に動かすと面積はどうなる？</p><div class="options">'+['増える','変わらない','減る'].map((t,i)=>btn('pred'+i,t,predict?.i===i)).join('')+'</div>';
+  if(!challenge&&task===0)html='<p>今の三角形の面積は、元の三角形（点線）と比べてどう？ 予想しよう。</p><div class="options">'+['元より大きい','元と同じ','元より小さい'].map((t,i)=>btn('pred'+i,t,predict?.i===i)).join('')+'</div>';
   if(s.measure)html+=`<div class="measure">底辺 AB　4 cm　／　高さ　${(330-s.p[1])/50} cm<b>今　4 × ${(330-s.p[1])/50} ÷ 2 ＝ ${(330-s.p[1])/25} cm²</b>元　4 × 3 ÷ 2 ＝ 6 cm²</div>`;
-  if(task===1)html+=`<div class="marks">${constructed()?"✓ 平行線":s.lines.length?"線を見直そう":"平行線は未作図"}　／　記録　${s.marks.length} か所　${s.marks.length<3?"あと "+(3-s.marks.length)+" か所":"３か所以上見つけたね"}</div>`;
+  if(task===1)html+=`<div class="marks">${constructed()?"✓ 平行線を引いた":s.lines.length?"P₀ を通り AB に平行な線ではないよ。引き直そう":"平行線はまだ引いていない"}<br>記録　${s.marks.length} か所　${s.marks.length<3?"あと "+(3-s.marks.length)+" か所":"３か所以上見つけたね"}</div>`;
  }else{
-  html='<div class="goals"><div id="shape">① ３点が一直線に並び、外側が三角形</div><div id="equal">② 面積が元の四角形と同じ</div></div>';
+  html='<div class="goals"><div id="shape">① ３つの頂点が一直線に並び、図形が三角形になっている</div><div id="equal">② 面積が元の四角形と同じ</div></div>';
   if(mode)html+='<p>作図中は、元の４点を使います。線を引くと、また点を動かせます。</p>';
   else html+='<p>動かす頂点（選び直すと元の形に戻ります）</p><div class="options">'+letters.split('').map((c,i)=>btn('point'+i,c,s.i===i)).join('')+'</div>';
-  if(s.lines.length&&!mode)html+='<div class="lines">'+s.lines.map((l,i)=>btn('remove'+i,l.title+' ×')).join('')+'</div>';
-  if(paths.length)html+='<p>見つけた変形　'+paths.length+' 通り</p>';
+  if(s.lines.length&&!mode)html+='<div class="lines">'+s.lines.map((l,i)=>btn('remove'+i,lineName(l)+'　'+l.title+' ×')).join('')+'</div>';
+  if(paths.length)html+='<p>見つけた作り方　'+paths.length+' 通り</p>';
  }
  $('observe').innerHTML=html;
 }
@@ -191,14 +211,16 @@ function render(){
  draw();tools();observe();
  if(focused&&$(focused)&&document.activeElement===document.body)$(focused).focus({preventScroll:true});
 }
+const tri=(...k)=>'三角形 '+k.map(name).sort().join('');
+const parts=()=>[tri(s.i-1,s.i+1,s.i+2),tri(s.i-1,s.i,s.i+1)]; // 動かない部分、形が変わる部分
 function reasons(){
- const i=s.i;
+ const i=s.i,[still,moved]=parts();
  const diag=[name(i-1),name(i+1)].sort().join('');
  if(task===2)return [
- '残った三角形が共通で、変形した部分は底辺 '+diag+' と高さが同じだから',
+ still+' は元のまま。'+moved+' も、底辺 '+diag+' が共通で、高さが元と同じだから',
  '動かした点につながる２辺の長さがどちらも変わらないから',
  '頂点を１つだけ動かせば、どこに置いても面積は等しいから'];
- if(task===1)return ['３点は AB に垂直な直線上にある','３点は AB に平行な直線上にあり、高さが等しい','３点は A からの距離がすべて等しい'];
+ if(task===1)return ['A から P までの長さが、どこでも同じだから','底辺 AB が共通で、高さがどこでも同じだから','三角形の３つの辺の長さが、どれも変わらないから'];
  return ['２本の斜めの辺が元と同じ長さだから','底辺だけが同じなら、どんな高さでも面積は同じだから','底辺 AB が共通で、垂直に測った高さも同じだから'];
 }
 function result(t){
@@ -209,45 +231,53 @@ function check(){
  clearResult();
  const diff=delta(), comparison=diff>0?'元より大きい':diff<0?'元より小さい':'元と同じ';
  if(task===0){
-  const change=predict?area2(points())-predict.area:0;
-  const prefix=predict&&dist(s.p,predict.p)>0?(Math.sign(change)===1-predict.i?'予想どおり。':'予想と比べよう。'):'';
-  if(diff)return result(prefix+'面積は'+comparison+'。P を平行線上に移すとどうなる？');
-  if(dist(s.p,base[2])<1)return result('P₀ と重ならない場所で試そう。');
+  const prefix=predict?(sign(diff)===1-predict.i?'予想どおり！ ':'予想とはちがったね。'):'';
+  if(diff)return result(prefix+'面積は'+comparison+'よ。'+(challenge?'P を緑の平行線にのせよう。':'P を別の場所に動かして、また確かめよう。'));
+  if(dist(s.p,base[2])<NEAR)return result(prefix+'P が P₀ と重なっているから、面積は元と同じだよ。P₀ とは別の場所でも試そう。');
   if(challenge){done[0]=true;status(true)}
   hit=true;stage='solved';
   $('message').innerHTML=btn('next','次のテーマへ →');
-  result(prefix+'達成！ 底辺 AB は共通。平行線の間の距離が高さだから、面積も同じだね。');
+  result(prefix+(challenge?'達成！ ':'面積が元と同じになったね！ ')+'底辺 AB は共通。平行線の間の距離はどこも同じ。だから高さも同じで、面積も同じだね。'+(challenge?'':'チャレンジでも試そう。'));
   return $('message').scrollIntoView({block:'nearest'});
  }else if(task===1){
-  if(diff)return result('面積は'+comparison+'。ほかの位置も試してみよう。');
-  if(dist(s.p,base[2])<1)return result('元の頂点とは別の場所を探そう。');
-  if(!s.marks.some(p=>dist(p,s.p)<1)){
+  if(diff)return result('面積は'+comparison+'ので、記録されません。ほかの場所も試そう。');
+  if(dist(s.p,base[2])<NEAR)return result('P₀ の場所は数えません。P を別の場所に動かそう。');
+  if(!s.marks.some(p=>dist(p,s.p)<NEAR)){
    saveStep();s.marks.push(s.p.slice());draw();observe();$('undo').disabled=false;
-  }else if(s.marks.length<3)return result('そこは記録済み。離れた場所も探そう。');
-  if(s.marks.length<3)return result('同じ面積だね。印のない場所も探そう。');
-  if(!constructed())return result('３点を記録したね。P₀ を通り AB に平行な線を引いて、もう一度確かめよう。');
-  if(!challenge)return result('点はどう並んだ？ 次の場所を測る前に予想してみよう。');
+  }else if(s.marks.length<3)return result('そこはもう記録したよ。番号のついた点とは別の場所も探そう。');
+  if(s.marks.length<3)return result('元と同じ面積！ この場所を記録したよ。番号のついた点とは別の場所も探そう。');
+  if(!constructed())return result('３点を記録したね。次に、P₀ を通り AB に平行な線を引こう。引けたら、もう一度「この位置を調べる」を押そう。');
+  if(!challenge)return result(s.marks.length>3?'ここも元と同じ面積！ 平行線の上なら、どこでも高さが同じだね。チャレンジでも試そう。':'３か所とも平行線の上にあるね。線の上のほかの場所でも面積は同じかな？ P を動かして調べよう。');
  }else{
   const flat=triangle(points());
   if(flat<0||diff)return result('① 形　'+(flat<0?'まだ四角形':'✓ 三角形')+'　② 面積　'+(diff?'':'✓ ')+comparison);
   const id=s.i+'-'+flat;
   if(!paths.includes(id))paths.push(id);
   observe();
-  if(!challenge){hit=true;draw();return result('同じ面積の三角形ができた！ 変わらない部分はどこ？ ほかの作り方も探そう。');}
+  if(!challenge){hit=true;draw();return result('同じ面積の三角形ができた！ '+parts()[0]+' は動いていない部分、'+parts()[1]+' は形が変わった部分だよ。ほかの頂点でも試そう。');}
  }
  stage='reason';document.body.classList.add('reasoning');draw();
- result(task===1?'３点はどう並んでいる？':'図ができたね。なぜ面積が同じなのかな？');
+ result(task===1?'平行線の上なら、P をどこに置いても面積が同じなのはなぜ？ １つ選ぼう。':'図ができたね。面積が元の四角形と同じなのはなぜ？ １つ選ぼう。');
  $('reasons').innerHTML=reasons().map((t,i)=>btn('why'+i,t,false)).join('')+btn('check','理由を確かめる');
  $('test').hidden=true;
+ guardReasons();
  $('reasons').scrollIntoView({block:'nearest'});
 }
+// 直前のボタンと同じ場所に選択肢が出るので、続けて押しても選ばれず、カーソルを動かすまで光らないようにする
+let guardTimer=0;
+function guardReasons(){
+ const c=$('reasons').classList;
+ c.add('locked','quiet');
+ clearTimeout(guardTimer);guardTimer=setTimeout(()=>c.remove('locked'),500);
+}
+document.addEventListener('pointermove',e=>{if(e.movementX||e.movementY)$('reasons').classList.remove('quiet')});
 function judge(){
  if(stage!=='reason')return;
  if(reason!==[2,1,0][task]){
-  $('message').textContent=reason<0?'理由を１つ選ぼう。':'図はできているよ。'+(task===2?'色分けした２つの部分を比べよう。':'高さをどこからどこまで測るか考えよう。');
+  $('message').textContent=reason<0?'理由を１つ選ぼう。':task===2?'図は正しいけれど、理由がちがうよ。'+parts().join(' と ')+' を、それぞれ元の図と比べよう。':'その理由ではないよ。P を動かしても変わらないものは何かな？';
  }else{
   hit=true;stage='solved';document.body.classList.remove('reasoning');done[task]=true;status(true);
-  const explanation=task===2?'共通の部分に、同じ底辺と高さをもつ三角形を加えたね。別の頂点ならどうなる？':task===1?'同じ側で高さが等しい点は、AB に平行な直線上に並ぶね。':'垂線の足が辺の外でも、高さが等しければ面積は同じだね。';
+  const explanation=task===2?parts()[0]+' はそのまま。'+parts()[1]+' も、底辺と高さが元と同じ。だから全体の面積も同じだね。':task===1?'平行線の間の距離はどこも同じ。底辺も高さも同じだから、面積も同じだね。':'垂線の足が辺の外でも、高さが等しければ面積は同じだね。';
   $('reasons').replaceChildren();result('達成！ '+explanation);
   $('message').innerHTML=task===2?btn('again','別の方法で試す'):btn('next','次のテーマへ →');
  }
@@ -261,7 +291,7 @@ function toolPoint(j){
   const [i,k]=picks, u=sub(quad[k],quad[i]),a=quad[i];
   const title=name(i)+name(k);
   if(!s.lines.some(l=>cross(l.u,u)===0&&cross(sub(a,l.a),u)===0)){
-   saveStep();s.lines.push({a,u,title});notice='直線 '+title+' を引きました。点を動かせます。';
+   saveStep();addLine({a,u,title:'直線 '+title});notice='直線 '+title+' を引きました。点を動かせます。';
   }else notice='その直線はすでにあります。点をドラッグできます。';
   mode='';picks=[];
  }
@@ -270,7 +300,7 @@ function toolPoint(j){
 function move(x,y,keyboard=false){
  let p;
  if(task===2){
-  p=snap(s.i,[bound(x,30,570),bound(y,35,387)],keyboard?[]:s.lines.map(l=>[l.a,l.u]),keyboard?4:12);
+  p=snap(s.i,[bound(x,30,570),bound(y,35,387)],s.lines.map(l=>[l.a,l.u]),keyboard?4:12);
   if(!valid(displaced(s.i,p)))return;
  }else{
   y=bound(Math.round(y/5)*5,55,295);
@@ -278,7 +308,7 @@ function move(x,y,keyboard=false){
  }
  if(dist(p,s.p)<.001)return;
  if(keyboard)saveStep();
- s.p=p;clearResult();draw();if(s.measure)observe();$('undo').disabled=false;
+ s.p=p;clearResult();draw();if(s.measure||predict){predict=null;observe()}$('undo').disabled=false;
 }
 board.onpointerdown=e=>{
  const ref=e.target.closest('[data-ref]');
@@ -313,7 +343,7 @@ $('topicList').onchange=e=>{task=+e.target.value;start()};
 document.addEventListener('click',async e=>{
  const id=e.target.closest('button')?.id;
  if(!id||drag||AppModal.isOpen())return;
- if(id==='help')return AppModal.alert('オレンジの点をドラッグします。点を選んで矢印キーでも動かせます。\n\n自由操作では好きなだけ試せます。チャレンジの２と３では図を確かめた後に理由を選びます。\n\n四角形の補助線は元の頂点を基準に引きます。直線は２点、平行線は辺や引いた直線と、通る点を選びます。点と線はどちらを先に選んでもかまいません。交点の近くでは点が吸い付きます。',{title:'使い方'});
+ if(id==='help')return AppModal.alert('オレンジの点をドラッグして動かします。点を選んで矢印キーでも動かせます（Shift を押しながらだと、細かく動きます）。\n\n自由操作：好きなだけ試せます。達成の記録はつきません。\nチャレンジ：課題ができると達成の記録がつきます。テーマ２と３では、最後に理由も選びます。\n\n平行線の引き方（テーマ２・３）：「平行線を引く」を押し、平行にしたい線と、通る点を１つずつ選びます。\n直線の引き方（テーマ３）：「直線・辺の延長」を押し、通る点を２つ選びます。\n\nテーマ３では、引いた線の近くに点を動かすと、線にぴったり重なります。',{title:'使い方'});
  if(id==='clear'){
   if(await AppModal.confirm('この端末の３テーマの達成記録を消しますか？',{title:'達成記録を消す',cancelLabel:'やめる',okLabel:'消す'})){done=[];paths=[];status(true);start()}return;
  }
@@ -321,6 +351,7 @@ document.addEventListener('click',async e=>{
  if(id==='next'){task++;return start()}
  if(id==='reset'||id==='again'){return start()}
  if(id==='hint'){
+  if(stage==='reason'&&!hints)hints=1; // １つ目は図の作り方のヒント
   $('hints').hidden=false;$('hints').textContent=questions[task].tips[hints++];
   $('hint').textContent=hints===3?'最初のヒント':'次のヒント';hints%=3;
   $('hints').scrollIntoView({block:'nearest'});return;
@@ -331,14 +362,14 @@ document.addEventListener('click',async e=>{
   reason=+id.slice(-1);$('message').textContent='';
   document.querySelectorAll('#reasons [aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.id===id));return;
  }
- if(id.startsWith('pred')){predict={i:+id.slice(-1),p:s.p.slice(),area:area2(points())};result('予想を選んだね。点を動かしたら図を確かめよう。');return render()}
+ if(id.startsWith('pred')){clearResult();predict={i:+id.slice(-1)};result('予想を選んだね。「面積を確かめる」を押そう。');return render()}
  notice='';
  if(mode&&id==='undo'){picks.pop();return render()}
  if(id.startsWith('edge')&&mode==='parallel')return selectParallel({ref:+id.slice(4)});
  if(id.startsWith('ref'))return toolPoint(+id.slice(-1));
  if(['line','parallel','back'].includes(id)){mode=id==='back'?'':id;picks=[];return render()}
  if(id==='measure'){s.measure=!s.measure;render();if(s.measure)document.querySelector('.measure').scrollIntoView({block:'nearest'});return}
- if(id==='undo'){if(!undo.length)return;s=undo.pop();picks=[];mode='';clearResult()}
+ if(id==='undo'){if(!undo.length)return;s=undo.pop();predict=null;picks=[];mode='';clearResult()}
 
  else if(id==='erase'){saveStep();s.lines=[]}
  else if(id.startsWith('remove')){saveStep();s.lines.splice(+id.slice(6),1)}

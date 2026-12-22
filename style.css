@@ -27,7 +27,7 @@ section{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hi
 [data-point]{cursor:grab}
 #guide{text-align:center;padding:7px;color:var(--muted);font-size:14px}
 #tools{background:#f3f8fa;padding:12px;justify-content:center;flex-wrap:wrap;gap:6px}
-aside{overflow:auto;padding:clamp(15px,1.75vw,26px);scrollbar-width:thin}
+aside{--pad:clamp(15px,1.75vw,26px);overflow:auto;padding:var(--pad);scrollbar-width:thin}
 label{display:block;font-size:13px;font-weight:700;color:var(--muted)}
 select{width:100%;margin:4px 0 18px;font-size:17px}
 #condition,#observe p{color:var(--muted);font-size:15px;margin:9px 0}
@@ -36,25 +36,29 @@ select{width:100%;margin:4px 0 18px;font-size:17px}
 #actions,.lines{margin-top:16px}.lines{gap:5px;flex-wrap:wrap}.lines button{font-size:14px}
 button[aria-pressed=true]{color:#006257;border-color:#007d73;background:#e0f5ee;box-shadow:inset 0 0 0 1px #007d73}
 #actions button:first-child{flex:1}
+#actions{position:sticky;bottom:calc(-1*var(--pad));padding:5px 0 6px;margin-bottom:-6px;background:white;z-index:2}
+.measure{scroll-margin-bottom:68px}
 #test,#check,#again,#next{background:var(--primary);color:white;border:0}#test:hover,#check:hover,#next:hover,#again:hover{background:#00594e}
 #message:not(:empty),#response:not(:empty),.measure,.marks,#hints{border-radius:12px;background:#e8f6f2;padding:12px;color:#005f55;margin-top:12px}
 .measure b{display:block;font-size:1.08em}
 #message:not(:empty),#hints{background:#fff5de;color:#704109}
-#message:has(button){background:none;padding:0}
+#message:has(button):not(:empty){background:none;padding:0}
 #reasons{display:grid;gap:6px;margin-top:10px}
 #reasons button:not(#check){text-align:left;font-size:15px}
+#reasons.locked{pointer-events:none}
+#reasons button{user-select:none}
+#reasons.quiet button:not(#check):not([aria-pressed=true]):hover{border-color:var(--line);background:white}
 footer{justify-content:space-between;font-size:14px;color:var(--muted);padding:4px 0}
 footer a{color:#005f55;font-weight:600}footer button{border:none;background:none}
-@media(max-height:740px){header{padding-block:4px}main{padding-top:6px}footer{padding:0}aside{padding:12px}select{margin-bottom:8px}#actions,#observe:not(:empty){margin-top:8px}.bar,#tools{padding:6px}#condition{margin:6px 0}}
-@media(max-width:815px){header{padding:6px 10px;gap:4px}nav button,#help{padding:4px;font-size:13px}.brand svg,small{display:none}h1{font-size:15px}main{grid-template-columns:100%;grid-template-rows:48% minmax(0,1fr);gap:6px;padding-top:6px}.bar,#tools{padding:3px;gap:4px}.bar button,#tools button{padding:4px 7px;font-size:13px}.legend{font-size:11px;gap:6px}.legend span:before{width:13px}#guide{font-size:11px;padding:2px}footer,footer button{font-size:11px;gap:3px}footer button{padding:2px}aside{padding:12px}select{margin:0 0 8px}h2{font-size:18px}}
+@media(max-height:740px){header{padding-block:4px}main{padding-top:6px}footer{padding:0}aside{--pad:12px}select{margin-bottom:8px}#actions,#observe:not(:empty){margin-top:8px}.bar,#tools{padding:6px}#condition{margin:6px 0}}
+@media(max-width:815px){header{padding:6px 10px;gap:4px}nav button,#help{padding:4px;font-size:13px}.brand svg,small{display:none}h1{font-size:15px}main{grid-template-columns:100%;grid-template-rows:48% minmax(0,1fr);gap:6px;padding-top:6px}.bar,#tools{padding:3px;gap:4px}.bar button,#tools button{padding:4px 7px;font-size:13px}.legend{font-size:11px;gap:6px}.legend span:before{width:13px}#guide{font-size:11px;padding:2px}footer,footer button{font-size:11px;gap:3px}footer button{padding:2px}aside{--pad:12px}select{margin:0 0 8px}h2{font-size:18px}}
 .reasoning #observe,.reasoning #condition{display:none}
 .reasoning #actions{margin-top:6px}
 .reasoning #actions button{margin-left:auto}
 .reasoning #response{margin-top:6px}
 @media(max-width:815px){
- #actions{position:sticky;bottom:-12px;padding:5px 0 12px;background:white;z-index:2}
  #condition{font-size:13px}
- .lines{flex-wrap:nowrap;overflow:auto}.lines button{white-space:nowrap}
+ .lines{flex-wrap:nowrap;overflow:auto}.lines button{white-space:nowrap;flex:none}
 }
 .goals{border-left:4px solid var(--teal,#06796f);padding:7px 10px;background:#edf8f6;line-height:1.7;font-weight:600;font-size:15px}
 #board .refLabel{stroke:none}
@@ -71,5 +75,4 @@ footer a{color:#005f55;font-weight:600}footer button{border:none;background:none
  .goals{line-height:1.5}
  aside label{position:absolute;clip-path:inset(50%)}
  #topicList{margin-top:0}
- .measure{scroll-margin-bottom:68px}
 }
